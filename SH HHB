@@ -1,0 +1,563 @@
+-- SH HUB (Compact UI + SHADOW BOOSTER 1 + Booster 2)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
+local Stats = game:GetService("Stats")
+local StarterGui = game:GetService("StarterGui")
+
+local player = Players.LocalPlayer
+local attack = ReplicatedStorage.Systems.ActionsSystem.Network.Attack
+
+local tbl1 = {
+    Range = 28.5,
+    BurstSize = 5,
+    ScanInterval = 0.081,
+    AttackIntervalMS = 13.5,
+    BurstDelayMS = 0,
+    MaxBurstsPerSecond = 55,
+    BoosterRange = 50,
+}
+
+local var2 = false -- Kill Aura
+local var3 = false -- SHADOW BOOSTER 1
+local var4 = false -- BOOSTER 2
+local var5 = nil
+local tbl2 = {0, 0, 0, 0, 0}
+local tbl3 = {0, 0, 0, 0, 0}
+local num1 = 0
+local num2 = 0
+
+local tbl4 = {
+    active = false, currentSpeed = 1, maxSpeed = 62, rampRate = 1.2, decayRate = 0.5,
+    lastAttackTime = 0, attacksPerTick = 1, tickCount = 0, totalAttacks = 0,
+}
+local tbl5 = {
+    active = false, currentSpeed = 1, maxSpeed = 62, rampRate = 1.2, decayRate = 0.5,
+    lastAttackTime = 0, attacksPerTick = 1, tickCount = 0, totalAttacks = 0,
+}
+
+local characters = Workspace:WaitForChild("Characters")
+local tbl6 = {}
+
+local function func1()
+    return tick() * 1000
+end
+
+local var6 = nil
+local var7 = false
+pcall(function()
+    var6 = ReplicatedStorage.Systems.ActionsSystem.Network.Attack
+end)
+if var6 then
+    var7 = var6:IsA("RemoteEvent")
+end
+
+local function notify(text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = "SH HUB",
+            Text = text,
+            Duration = 2,
+        })
+    end)
+end
+
+-- Entity Cache
+local tbl7 = {
+    cache = {},
+    lastScan = 0,
+    refresh = function(self)
+        local tbl8 = {}
+        for _, v1 in ipairs(Players:GetPlayers()) do
+            if v1 ~= player then
+                local rootPart = v1.Character
+                if rootPart and rootPart:FindFirstChild("HumanoidRootPart") then
+                    local humanoid2 = rootPart:FindFirstChild("Humanoid")
+                    if humanoid2 and humanoid2.Health > 0 then
+                        table.insert(tbl8, {
+                            character = rootPart,
+                            hrp = rootPart.HumanoidRootPart,
+                            humanoid = humanoid2,
+                            id = v1.UserId,
+                        })
+                    end
+                end
+            end
+        end
+        for _, v2 in ipairs(Workspace:GetChildren()) do
+            if v2:IsA("Model") and v2 ~= player.Character then
+                local rootPart2 = v2:FindFirstChild("HumanoidRootPart")
+                local humanoid2 = v2:FindFirstChild("Humanoid")
+                if rootPart2 and humanoid2 and humanoid2.Health > 0 then
+                    local exists = false
+                    for _, v3 in ipairs(tbl8) do
+                        if v3.character == v2 then
+                            exists = true
+                            break
+                        end
+                    end
+                    if not exists then
+                        table.insert(tbl8, {character = v2, hrp = rootPart2, humanoid = humanoid2, id = v2})
+                    end
+                end
+            end
+        end
+        self.cache = tbl8
+        self.lastScan = tick()
+    end,
+    getNearest = function(self, origin, maxDist, exclude)
+        local best, bestDistSq = nil, maxDist * maxDist
+        for _, v4 in ipairs(self.cache) do
+            if v4.hrp and v4.humanoid and v4.humanoid.Health > 0 and (not exclude or v4 ~= exclude) then
+                local distSq = (v4.hrp.Position - origin).Magnitude ^ 2
+                if distSq < bestDistSq then
+                    bestDistSq = distSq
+                    best = v4
+                end
+            end
+        end
+        return best
+    end,
+    getFiveNearest = function(self, origin, maxDist)
+        local tbl9 = {}
+        local tbl10 = {}
+        for i = 1, 5 do
+            local target = self:getNearest(origin, maxDist, tbl10[i])
+            if target then
+                local dup = false
+                for _, v5 in ipairs(tbl9) do
+                    if v5 == target then
+                        dup = true
+                        break
+                    end
+                end
+                if not dup then
+                    table.insert(tbl9, target)
+                    tbl10[i] = target
+                end
+            end
+        end
+        return tbl9
+    end,
+}
+
+local function func3(v4, idx)
+    if not v4 or not v4.character or not var6 then
+        return false
+    end
+    task.spawn(function()
+        pcall(function()
+            if var7 then
+                var6:FireServer(v4.character, 1)
+            else
+                var6:InvokeServer(v4.character, 1)
+            end
+        end)
+    end)
+    tbl2[idx] = func1()
+    tbl3[idx] = tbl3[idx] + 1
+    return true
+end
+
+local function func4(tbl9)
+    if #tbl9 == 0 then
+        return false
+    end
+    for _ = 1, tbl1.BurstSize do
+        for k2, v4 in ipairs(tbl9) do
+            func3(v4, k2)
+        end
+    end
+    return true
+end
+
+local function func5()
+    if not var2 then
+        return
+    end
+    local rootPart = player.Character
+    if not rootPart or not rootPart:FindFirstChild("HumanoidRootPart") then
+        return
+    end
+    local nowMs = func1()
+    local minGapMs = 1000 / tbl1.MaxBurstsPerSecond
+    if nowMs - num2 < minGapMs then
+        return
+    end
+    if tick() - tbl7.lastScan > tbl1.ScanInterval then
+        tbl7:refresh()
+    end
+    local tbl9 = tbl7:getFiveNearest(rootPart.HumanoidRootPart.Position, tbl1.Range)
+    if #tbl9 > 0 then
+        func4(tbl9)
+        num1 = num1 + 1
+        num2 = nowMs
+    end
+end
+
+local function func6()
+    tbl6 = {}
+    for _, v6 in ipairs(characters:GetChildren()) do
+        if v6.Name ~= player.Name then
+            local hrp = v6:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                tbl6[#tbl6 + 1] = {char = v6, hrp = hrp}
+            end
+        end
+    end
+end
+
+characters.ChildAdded:Connect(func6)
+characters.ChildRemoved:Connect(func6)
+func6()
+
+local function func7()
+    local char = player.Character
+    if not char then
+        return nil
+    end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then
+        return nil
+    end
+    local best, bestDistSq = nil, tbl1.BoosterRange * tbl1.BoosterRange
+    for i = 1, #tbl6 do
+        local entry = tbl6[i]
+        if entry.hrp and entry.hrp.Parent then
+            local distSq = (hrp.Position - entry.hrp.Position).Magnitude ^ 2
+            if distSq < bestDistSq then
+                bestDistSq = distSq
+                best = entry.char
+            end
+        end
+    end
+    return best
+end
+
+-- SHADOW BOOSTER 1 logic (merged/buffed target + slot booster)
+local shadowConfig = {
+    Range = 50,
+    MaxAttacksPerSecond = 25,
+    BurstSize = 5,
+    ScanInterval = 0.05,
+    lastAttackTime = 0,
+}
+
+local function fireShadowBooster1(target)
+    if not target or not target.character or not var6 then
+        return false
+    end
+    local now = tick()
+    if now - shadowConfig.lastAttackTime < (1 / shadowConfig.MaxAttacksPerSecond) then
+        return false
+    end
+    local attempts = {
+        function()
+            if var7 then var6:FireServer(target.character, 1) else var6:InvokeServer(target.character, 1) end
+        end,
+        function()
+            if var7 then var6:FireServer(target.character, target.humanoid, 1) else var6:InvokeServer(target.character, target.humanoid, 1) end
+        end,
+        function()
+            if var7 then var6:FireServer(target.hrp, 1) else var6:InvokeServer(target.hrp, 1) end
+        end,
+        function()
+            if var7 then var6:FireServer(target.character) else var6:InvokeServer(target.character) end
+        end,
+    }
+    for _, fn in ipairs(attempts) do
+        if pcall(fn) then
+            shadowConfig.lastAttackTime = now
+            tbl4.totalAttacks = tbl4.totalAttacks + 1
+            return true
+        end
+    end
+    return false
+end
+
+local function func8(dt, active)
+    if not tbl4.active then
+        tbl4.currentSpeed = 1
+        tbl4.attacksPerTick = 1
+        return
+    end
+    if active then
+        tbl4.currentSpeed = math.min(tbl4.currentSpeed + tbl4.rampRate * dt * 60, tbl4.maxSpeed)
+        tbl4.lastAttackTime = tick()
+        tbl4.attacksPerTick = math.floor(tbl4.currentSpeed / 60) + 1
+    elseif tick() - tbl4.lastAttackTime > 0.3 then
+        tbl4.currentSpeed = math.max(1, tbl4.currentSpeed - tbl4.decayRate * dt * 60 * 2)
+        tbl4.attacksPerTick = math.floor(tbl4.currentSpeed / 60) + 1
+    end
+end
+
+local function func9(dt, active)
+    if not tbl5.active then
+        tbl5.currentSpeed = 1
+        tbl5.attacksPerTick = 1
+        return
+    end
+    if active then
+        tbl5.currentSpeed = math.min(tbl5.currentSpeed + tbl5.rampRate * dt * 60, tbl5.maxSpeed)
+        tbl5.lastAttackTime = tick()
+        tbl5.attacksPerTick = math.floor(tbl5.currentSpeed / 60) + 1
+    elseif tick() - tbl5.lastAttackTime > 0.3 then
+        tbl5.currentSpeed = math.max(1, tbl5.currentSpeed - tbl5.decayRate * dt * 60 * 2)
+        tbl5.attacksPerTick = math.floor(tbl5.currentSpeed / 60) + 1
+    end
+end
+
+-- Compact SH HUB GUI (168x162 + minimize toggle)
+local function func10()
+    if CoreGui:FindFirstChild("SHHubGui") then
+        CoreGui.SHHubGui:Destroy()
+    end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "SHHubGui"
+    gui.ResetOnSpawn = false
+    gui.Parent = CoreGui
+    gui.IgnoreGuiInset = true
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 168, 0, 162)
+    frame.Position = UDim2.new(0.82, 0, 0.45, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Draggable = true
+    frame.Parent = gui
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 7)
+
+    local stroke = Instance.new("UIStroke", frame)
+    stroke.Color = Color3.fromRGB(255, 45, 75)
+    stroke.Thickness = 1.2
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -28, 0, 20)
+    title.Position = UDim2.new(0, 6, 0, 2)
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.Text = "SH HUB"
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.TextColor3 = Color3.fromRGB(0, 217, 255)
+    title.TextSize = 11
+    title.Parent = frame
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 20, 0, 18)
+    minBtn.Position = UDim2.new(1, -24, 0, 3)
+    minBtn.BackgroundColor3 = Color3.fromRGB(35, 38, 52)
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.Text = "-"
+    minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minBtn.TextSize = 12
+    minBtn.Parent = frame
+    Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 4)
+
+    local body = Instance.new("Frame")
+    body.Size = UDim2.new(1, 0, 1, -24)
+    body.Position = UDim2.new(0, 0, 0, 24)
+    body.BackgroundTransparency = 1
+    body.Parent = frame
+
+    local kaBtn = Instance.new("TextButton")
+    kaBtn.Size = UDim2.new(0.92, 0, 0, 24)
+    kaBtn.Position = UDim2.new(0.04, 0, 0, 0)
+    kaBtn.BackgroundColor3 = Color3.fromRGB(55, 58, 76)
+    kaBtn.Font = Enum.Font.GothamBold
+    kaBtn.Text = "KA: OFF [M]"
+    kaBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    kaBtn.TextSize = 10
+    kaBtn.Parent = body
+    Instance.new("UICorner", kaBtn).CornerRadius = UDim.new(0, 5)
+
+    local b1Btn = Instance.new("TextButton")
+    b1Btn.Size = UDim2.new(0.92, 0, 0, 24)
+    b1Btn.Position = UDim2.new(0.04, 0, 0, 28)
+    b1Btn.BackgroundColor3 = Color3.fromRGB(55, 58, 76)
+    b1Btn.Font = Enum.Font.GothamBold
+    b1Btn.Text = "SHADOW BOOSTER 1: OFF"
+    b1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b1Btn.TextSize = 9
+    b1Btn.Parent = body
+    Instance.new("UICorner", b1Btn).CornerRadius = UDim.new(0, 5)
+
+    local b2Btn = Instance.new("TextButton")
+    b2Btn.Size = UDim2.new(0.92, 0, 0, 24)
+    b2Btn.Position = UDim2.new(0.04, 0, 0, 56)
+    b2Btn.BackgroundColor3 = Color3.fromRGB(55, 58, 76)
+    b2Btn.Font = Enum.Font.GothamBold
+    b2Btn.Text = "BOOSTER 2: OFF [B]"
+    b2Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b2Btn.TextSize = 9
+    b2Btn.Parent = body
+    Instance.new("UICorner", b2Btn).CornerRadius = UDim.new(0, 5)
+
+    local stat1 = Instance.new("TextLabel")
+    stat1.Size = UDim2.new(0.92, 0, 0, 14)
+    stat1.Position = UDim2.new(0.04, 0, 0, 84)
+    stat1.BackgroundTransparency = 1
+    stat1.Font = Enum.Font.Gotham
+    stat1.Text = "B:0 T1:0 | FPS:60"
+    stat1.TextColor3 = Color3.fromRGB(120, 255, 150)
+    stat1.TextSize = 9
+    stat1.TextXAlignment = Enum.TextXAlignment.Left
+    stat1.Parent = body
+
+    local stat2 = Instance.new("TextLabel")
+    stat2.Size = UDim2.new(0.92, 0, 0, 14)
+    stat2.Position = UDim2.new(0.04, 0, 0, 99)
+    stat2.BackgroundTransparency = 1
+    stat2.Font = Enum.Font.Gotham
+    stat2.Text = "SB1: 0Hz (0) | B2: 0Hz (0)"
+    stat2.TextColor3 = Color3.fromRGB(185, 190, 210)
+    stat2.TextSize = 9
+    stat2.TextXAlignment = Enum.TextXAlignment.Left
+    stat2.Parent = body
+
+    local minimized = false
+    minBtn.MouseButton1Click:Connect(function()
+        minimized = not minimized
+        body.Visible = not minimized
+        minBtn.Text = minimized and "+" or "-"
+        frame.Size = minimized and UDim2.new(0, 168, 0, 24) or UDim2.new(0, 168, 0, 162)
+    end)
+
+    local function toggleKA()
+        var2 = not var2
+        kaBtn.Text = var2 and "KA: ON [M]" or "KA: OFF [M]"
+        kaBtn.BackgroundColor3 = var2 and Color3.fromRGB(45, 180, 75) or Color3.fromRGB(55, 58, 76)
+        if var2 then
+            if not var5 then
+                var5 = RunService.Heartbeat:Connect(func5)
+            end
+            tbl7:refresh()
+        elseif var5 then
+            var5:Disconnect()
+            var5 = nil
+        end
+    end
+
+    local function toggleB1()
+        var3 = not var3
+        b1Btn.Text = var3 and "SHADOW BOOSTER 1: ON" or "SHADOW BOOSTER 1: OFF"
+        b1Btn.BackgroundColor3 = var3 and Color3.fromRGB(0, 145, 255) or Color3.fromRGB(55, 58, 76)
+        if var3 then
+            tbl4.currentSpeed = 1
+            tbl4.attacksPerTick = 1
+            tbl4.totalAttacks = 0
+            tbl7:refresh()
+            notify("SHADOW BOOSTER 1 ON")
+        end
+    end
+
+    local function toggleB2()
+        var4 = not var4
+        b2Btn.Text = var4 and "BOOSTER 2: ON [B]" or "BOOSTER 2: OFF [B]"
+        b2Btn.BackgroundColor3 = var4 and Color3.fromRGB(215, 55, 75) or Color3.fromRGB(55, 58, 76)
+        if var4 then
+            tbl5.currentSpeed = 1
+            tbl5.attacksPerTick = 1
+            tbl5.totalAttacks = 0
+        end
+    end
+
+    kaBtn.MouseButton1Click:Connect(toggleKA)
+    b1Btn.MouseButton1Click:Connect(toggleB1)
+    b2Btn.MouseButton1Click:Connect(toggleB2)
+
+    UserInputService.InputBegan:Connect(function(input, gpe)
+        if gpe then return end
+        if input.KeyCode == Enum.KeyCode.M then
+            toggleKA()
+        elseif input.KeyCode == Enum.KeyCode.B then
+            toggleB2()
+        end
+    end)
+
+    task.spawn(function()
+        local lastTick = tick()
+        local frames = 0
+        local fpsTimer = tick()
+        local fps = 60
+
+        while true do
+            local now = tick()
+            local dt = now - lastTick
+            lastTick = now
+            frames = frames + 1
+            if now - fpsTimer >= 1 then
+                fps = math.floor(frames / (now - fpsTimer))
+                frames = 0
+                fpsTimer = now
+            end
+
+            local ping = 0
+            pcall(function()
+                ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+            end)
+            stat1.Text = string.format("B:%d T1:%d | %dfps %dms", num1, tbl3[1], fps, ping)
+
+            local char = player.Character
+            local slot = char and char:GetAttribute("ReplicatedHotbarSlot")
+
+            if var3 and char then
+                local boostTarget = func7()
+                tbl4.active = boostTarget ~= nil
+                func8(dt, tbl4.active)
+
+                if boostTarget and slot then
+                    for _ = 1, tbl4.attacksPerTick do
+                        pcall(var6.InvokeServer, var6, boostTarget, slot)
+                    end
+                    tbl4.totalAttacks = tbl4.totalAttacks + tbl4.attacksPerTick
+                end
+
+                if now - tbl7.lastScan > shadowConfig.ScanInterval then
+                    tbl7:refresh()
+                end
+                local hrp = char:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local nearest = tbl7:getNearest(hrp.Position, shadowConfig.Range)
+                    if nearest then
+                        for _ = 1, shadowConfig.BurstSize do
+                            if not fireShadowBooster1(nearest) then break end
+                        end
+                    end
+                end
+            else
+                tbl4.attacksPerTick = 0
+            end
+
+            if var4 and char and slot then
+                local boostTarget = func7()
+                tbl5.active = boostTarget ~= nil
+                func9(dt, tbl5.active)
+                if boostTarget and tbl5.attacksPerTick >= 2 then
+                    for _ = 1, tbl5.attacksPerTick do
+                        pcall(attack.InvokeServer, attack, boostTarget, slot)
+                    end
+                    tbl5.totalAttacks = tbl5.totalAttacks + tbl5.attacksPerTick
+                end
+                pcall(attack.InvokeServer, attack, char, slot)
+            else
+                tbl5.attacksPerTick = 0
+            end
+
+            stat2.Text = string.format(
+                "SB1:%dHz(%d) B2:%dHz(%d)",
+                tbl4.attacksPerTick * 60, tbl4.totalAttacks,
+                tbl5.attacksPerTick * 60, tbl5.totalAttacks
+            )
+
+            RunService.Heartbeat:Wait()
+        end
+    end)
+end
+
+func10()
+print("✅ SH HUB loaded (Compact UI + SHADOW BOOSTER 1 + Booster 2)")
